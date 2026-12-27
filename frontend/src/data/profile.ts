@@ -19,9 +19,9 @@ export const projects: {
     image: '/projects/dmflow.webp',
     live: 'https://dm-flow-ai.vercel.app/',
     code: 'https://github.com/eslavatharavind/DM-FLOW-AI',
-    stack: ['React.js', 'FastAPI', 'PostgreSQL', 'Meta Graph API', 'Groq'],
+    stack: ['React.js', 'FastAPI', 'PostgreSQL', 'Meta Graph API', 'YouTube Data API', 'Groq'],
     points: [
-      'Processes comment-triggered workflows with Meta Webhooks and FastAPI to send automated DMs, deliver resources and collect leads.',
+      'Processes comment-triggered workflows with Meta Webhooks, the YouTube Data API and FastAPI to send automated replies and DMs, deliver resources and collect leads.',
       'Visual drag-and-drop workflow builder with multi-keyword matching, conditional follow verification and automated routing.',
       'AI-powered reply generation using Groq, with PostgreSQL-based analytics.',
     ],

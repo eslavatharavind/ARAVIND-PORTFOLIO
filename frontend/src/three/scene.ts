@@ -58,7 +58,7 @@ export function createScene(canvas: HTMLCanvasElement) {
   const hues = new Float32Array(count);
   const target: Particle = { x: 0, y: 0, z: 0, size: 0, hue: 0 };
   let width = 0, height = 0, dpr = 1, time = 0, first = true, frame = 0, last = performance.now();
-  let pointerX = 0, pointerY = 0, pointerSeen = false;
+  let pointerX = 0, pointerY = 0, pointerSeen = false, touching = false, touchEnds = 0;
   let dots: NameDots | undefined;
 
   // The name gathers itself out of dust scattered across the screen
@@ -81,10 +81,20 @@ export function createScene(canvas: HTMLCanvasElement) {
     camera.updateProjectionMatrix();
   };
   const onPointer = (e: PointerEvent) => {
-    pointerSeen = e.pointerType === 'mouse';
+    if (e.pointerType !== 'mouse') return;
+    pointerSeen = true;
+    touching = false;
     pointerX = e.clientX;
     pointerY = e.clientY;
   };
+  // Touch events keep arriving while the page scrolls; pointer events stop
+  const onTouch = (e: TouchEvent) => {
+    touching = true;
+    touchEnds = Infinity;
+    pointerX = e.touches[0].clientX;
+    pointerY = e.touches[0].clientY;
+  };
+  const onTouchEnd = () => { touchEnds = performance.now() + 350; }; // so a quick tap still shows
 
   const tick = (now: number) => {
     frame = requestAnimationFrame(tick);
@@ -92,12 +102,14 @@ export function createScene(canvas: HTMLCanvasElement) {
     last = now;
     const ease = (rate: number) => (first || still.matches ? 1 : 1 - Math.exp(-dt * rate));
     if (!still.matches) time += dt;
-    const lean = pointerSeen && !still.matches ? 1 : 0;
+    if (touching && now > touchEnds) touching = pointerSeen = false;
+    const active = (pointerSeen || touching) && !still.matches ? 1 : 0;
+    const lean = touching ? 0 : active;
 
     u.uTime.value = time;
     u.uScroll.value = window.scrollY;
     u.uPointer.value.set(pointerX, pointerY);
-    u.uPointerOn.value += (lean - u.uPointerOn.value) * ease(4);
+    u.uPointerOn.value += (active - u.uPointerOn.value) * ease(4);
 
     let stage: HTMLElement | undefined, rect: DOMRect | undefined, best = Infinity;
     document.querySelectorAll<HTMLElement>('[data-stage]').forEach((el) => {
@@ -125,7 +137,7 @@ export function createScene(canvas: HTMLCanvasElement) {
       if (spelling && (!dots || dots.width !== stage.clientWidth || dots.height !== stage.clientHeight)) dots = sampleName(stage, count);
       const perPixel = WIDTH / rect.width;
       const cx = (pointerX - rect.left - rect.width / 2) * perPixel, cy = -(pointerY - rect.top - rect.height / 2) * perPixel;
-      const reach = 0.62;
+      const reach = touching ? 1.25 : 0.62; // wide enough to show around a fingertip
       const dotSize = dots ? (dots.spacing * 1.08 * dpr * CAMERA_Z) / (particleUniforms.uPixels.value * s * 1.3) : 0;
       // A spoken wave crosses the name every few seconds
       const wave = ((time + 1.5) % 5.5) * 3.2 - 5;
@@ -146,7 +158,7 @@ export function createScene(canvas: HTMLCanvasElement) {
             target.z = amp * 0.5;
             target.size = dotSize * (1 + amp * 0.18);
             target.hue = amp;
-            if (lean) {
+            if (active) {
               const dx = dx0 - cx, dy = dy0 - cy, d = Math.hypot(dx, dy);
               if (d < reach) {
                 const push = (1 - d / reach) ** 2;
@@ -181,12 +193,20 @@ export function createScene(canvas: HTMLCanvasElement) {
   resize();
   window.addEventListener('resize', resize);
   window.addEventListener('pointermove', onPointer, { passive: true });
+  window.addEventListener('touchstart', onTouch, { passive: true });
+  window.addEventListener('touchmove', onTouch, { passive: true });
+  window.addEventListener('touchend', onTouchEnd);
+  window.addEventListener('touchcancel', onTouchEnd);
   frame = requestAnimationFrame(tick);
 
   return () => {
     cancelAnimationFrame(frame);
     window.removeEventListener('resize', resize);
     window.removeEventListener('pointermove', onPointer);
+    window.removeEventListener('touchstart', onTouch);
+    window.removeEventListener('touchmove', onTouch);
+    window.removeEventListener('touchend', onTouchEnd);
+    window.removeEventListener('touchcancel', onTouchEnd);
     [backdrop, particles].forEach((o) => { o.geometry.dispose(); (o.material as THREE.Material).dispose(); });
     renderer.dispose();
   };
